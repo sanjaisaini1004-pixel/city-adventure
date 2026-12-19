@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>City Adventure 3D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111;font-family:Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}
+#top{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.panel{background:#101820d9;color:white;padding:10px 13px;border-radius:13px;font-weight:700;text-shadow:0 1px 2px #000}
+#mission{font-size:14px}#mode{font-size:13px}
+#hint{position:fixed;bottom:145px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#101820d9;color:#fff;padding:9px 13px;border-radius:12px;font-size:13px}
+#controls{position:fixed;bottom:18px;left:16px;right:16px;display:flex;justify-content:space-between;align-items:end}
+#viewtools{position:fixed;top:58px;right:10px;display:flex;gap:7px}
+#viewtools button{border:1px solid #ffffff70;border-radius:10px;background:#12232ddd;color:white;padding:9px 11px;font-weight:bold}
+#rotateNote{display:none;position:fixed;inset:0;background:#101820f2;color:white;z-index:8;align-items:center;justify-content:center;text-align:center;padding:28px;font-size:22px;font-weight:bold}
+@media (orientation:portrait){ }
+.pad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(2,58px);gap:5px}
+.ctrl{border:1px solid #ffffff70;border-radius:15px;background:#12232ddd;color:white;font-size:23px;font-weight:bold;box-shadow:0 3px 9px #0008;touch-action:none}
+.ctrl:active{background:#28627a}
+.up{grid-column:2}.left{grid-column:1;grid-row:2}.down{grid-column:2;grid-row:2}.right{grid-column:3;grid-row:2}
+.actions{display:flex;flex-direction:column;gap:9px}
+.actions button{width:88px;height:55px;font-size:15px}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#132a32;color:white;text-align:center;padding:25px;z-index:5}
+#loading small{display:block;margin-top:10px;opacity:.8;font-weight:normal}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="top"><div class="panel" id="mission">मिशन: पीले चेकपॉइंट तक पहुँचो</div><div class="panel" id="mode">🚶 पैदल</div></div>
+<div id="hint">चलने के लिए बटन दबाओ · कैमरा घुमाने के लिए स्क्रीन पर उंगली फेरो</div>
+<div id="viewtools"><button id="fullscreen">⛶ FULL</button><button id="rotate">↻ LANDSCAPE</button></div>
+<div id="rotateNote">📱 फोन को आड़ा (Landscape) घुमाएँ<br><small>फिर गेम अपने आप पूरी स्क्रीन में दिखेगा।</small></div>
+<div id="controls">
+ <div class="pad">
+  <button class="ctrl up" data-key="forward">▲</button>
+  <button class="ctrl left" data-key="left">◀</button>
+  <button class="ctrl down" data-key="back">▼</button>
+  <button class="ctrl right" data-key="right">▶</button>
+ </div>
+ <div class="actions"><button class="ctrl" id="action">ACTION</button><button class="ctrl" id="run">RUN</button></div>
+</div>
+<div id="loading">City Adventure 3D<br><small>3D शहर लोड हो रहा है… इंटरनेट चालू रखें।</small></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+const host=document.getElementById('game');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x172b48); scene.fog=new THREE.Fog(0x263b55,55,175);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,250);
+const renderer=new THREE.WebGLRenderer({antialias:false, powerPreference:'high-performance'}); renderer.setPixelRatio(1); renderer.setSize(innerWidth,innerHeight); renderer.shadowMap.enabled=false; renderer.toneMapping=THREE.NoToneMapping; host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xb8d8ff,0x384337,1.55));
+const sun=new THREE.DirectionalLight(0xffd6a0,2.0); sun.position.set(-25,45,25); sun.castShadow=false; scene.add(sun);
+const mat=(c,rough=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:rough});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(220,220),mat(0x397b50));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+function box(w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o}
+const road=mat(0x30343a),line=mat(0xf5d85b),side=mat(0xb8b9b3),glass=mat(0x7db8ca,.35);
+box(14,.08,210,road,0,.04,0);box(210,.08,14,road,0,.04,0);
+for(let z=-96;z<=96;z+=9){box(.18,.025,4,line,0,.1,z)}
+for(let x=-96;x<=96;x+=9){box(4,.025,.18,line,x,.1,0)}
+// sidewalks and city blocks
+for(let z=-100;z<=100;z+=14){box(2,.16,12,side,9,.12,z);box(2,.16,12,side,-9,.12,z)}
+for(let x=-98;x<=98;x+=14){box(12,.16,2,side,x,.12,9);box(12,.16,2,side,x,.12,-9)}
+const colors=[0xd7b18b,0x9eb9c8,0xd5d0c1,0xc58c79,0x9cae91,0xb5a5c9];
+for(let x=-90;x<=90;x+=18)for(let z=-90;z<=90;z+=36){
+ if(Math.abs(x)<13||Math.abs(z)<13)continue;
+ const h=8+Math.random()*19,w=8+Math.random()*3,d=8+Math.random()*3;
+ const b=box(w,h,d,mat(colors[Math.floor(Math.random()*colors.length)]),x,h/2,z);
+ // front windows
+ for(let yy=2;yy<h-1;yy+=3)for(let xx=-w/2+1.2;xx<w/2-1;xx+=2.3){
+  box(.95,1.25,.08,glass,x+xx,yy,z+d/2+.05);
+ }
+}
+// Glowing windows on buildings: warm/cool lit windows for a lived-in city.
+const windowMats=[new THREE.MeshStandardMaterial({color:0xffd88a,emissive:0xffa52b,emissiveIntensity:1.8}),
+ new THREE.MeshStandardMaterial({color:0x9edcff,emissive:0x4da9ff,emissiveIntensity:1.25}),
+ new THREE.MeshStandardMaterial({color:0x242f3d,roughness:.8})];
+for(let x=-90;x<=90;x+=18)for(let z=-90;z<=90;z+=18){
+ if(Math.abs(x)<13||Math.abs(z)<13)continue;
+ // Randomly lit facade windows on the street-facing sides.
+ for(let yy=4;yy<24;yy+=5)for(let xx=-2;xx<=2;xx+=3.5){
+  if(Math.random()<.62){
+   let wm=windowMats[Math.random()<.75?0:1];
+   let win=new THREE.Mesh(new THREE.PlaneGeometry(.9,1.15),wm);
+   win.position.set(x+xx,yy,z+4.08);scene.add(win);
+  }
+ }
+}
+// Street lamps with glowing bulbs and pools of light.
+const lampMat=new THREE.MeshStandardMaterial({color:0xffe3a0,emissive:0xffc45c,emissiveIntensity:2.6});
+for(let z=-90;z<=90;z+=18){
+ for(let side of [-1,1]){
+  let lx=side*10.5;
+  let pole=new THREE.Mesh(new THREE.CylinderGeometry(.09,.13,5,8),mat(0x333b43));
+  pole.position.set(lx,2.5,z);scene.add(pole);
+  let arm=new THREE.Mesh(new THREE.BoxGeometry(1.2,.12,.12),mat(0x333b43));arm.position.set(lx-side*.5,4.9,z);scene.add(arm);
+  let bulb=new THREE.Mesh(new THREE.SphereGeometry(.22,10,8),lampMat);bulb.position.set(lx-side,4.75,z);scene.add(bulb);
+  // Emissive lamp bulbs provide the glow without expensive dynamic point lights.
+ }
+}
+// Traffic vehicles with varied paint, headlights, tail lights and wheels.
+const traffic=[];
+function makeTraffic(x,z,heading,color){
+ let g=new THREE.Group();g.position.set(x,0,z);g.rotation.y=heading;scene.add(g);
+ const paint=mat(color,.38),dark=mat(0x111820,.5),chrome=mat(0x9caab3,.3);
+ function part(w,h,d,m,px,py,pz){let q=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);q.position.set(px,py,pz);q.castShadow=true;g.add(q);return q}
+ part(2.05,.7,4.1,paint,0,.75,0);part(1.7,.68,1.9,glass,0,1.38,-.12);
+ for(let sx of [-1,1])for(let sz of [-1.35,1.35]){
+  let wheel=new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.2,14),dark);wheel.rotation.z=Math.PI/2;wheel.position.set(sx,.38,sz);g.add(wheel);
+ }
+ for(let sx of [-.68,.68]){
+  let headlamp=new THREE.Mesh(new THREE.BoxGeometry(.38,.2,.08),lampMat);headlamp.position.set(sx,.82,2.08);g.add(headlamp);
+  let tail=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.08),mat(0xff2424));tail.position.set(sx,.82,-2.08);g.add(tail);
+ }
+ traffic.push({g,speed:3+Math.random()*4,axis:Math.random()<.5?'x':'z'});
+}
+for(let i=0;i<8;i++){
+ let lane=(i%2?1:-1)*3.2,offset=-85+Math.random()*170;
+ makeTraffic(i%2?lane:offset, i%2?offset:lane, i%2?Math.PI/2:0,[0x2867b2,0xe0e2e5,0x26734a,0xc43a36,0xd7a72c][i%5]);
+}
+// Pedestrians / city crowd with visible heads, torsos, arms and legs.
+const crowd=[],skinMats=[mat(0xd9a47e),mat(0x9a684c),mat(0xf0c49b)];
+const shirtMats=[mat(0x2865bd),mat(0xb23d4b),mat(0x3c875e),mat(0xe0a72f),mat(0xddd8ca),mat(0x553d85)];
+for(let i=0;i<12;i++){
+ let person=new THREE.Group();scene.add(person);
+ let shirt=shirtMats[i%shirtMats.length],skin=skinMats[i%3],pants=mat(0x242d3b);
+ let torso=new THREE.Mesh(new THREE.CapsuleGeometry(.28,.62,3,7),shirt);torso.position.y=1.15;person.add(torso);
+ let head=new THREE.Mesh(new THREE.SphereGeometry(.23,10,8),skin);head.position.y=1.82;person.add(head);
+ for(let s of [-1,1]){
+  let arm=new THREE.Mesh(new THREE.CapsuleGeometry(.09,.52,3,6),skin);arm.position.set(s*.39,1.18,0);arm.rotation.z=s*.12;person.add(arm);
+  let leg=new THREE.Mesh(new THREE.BoxGeometry(.16,.62,.19),pants);leg.position.set(s*.13,.43,0);person.add(leg);
+ }
+ let a=Math.random()*Math.PI*2,r=16+Math.random()*72;
+ person.position.set(Math.cos(a)*r,0,Math.sin(a)*r);person.rotation.y=Math.random()*Math.PI*2;
+ crowd.push({person,phase:Math.random()*6.28,speed:.45+Math.random()*.65});
+}
+// trees
+const trunk=mat(0x725039),leaf=mat(0x267b43);
+for(let i=0;i<22;i++){let x=(Math.random()-.5)*180,z=(Math.random()-.5)*180;if(Math.abs(x)<12||Math.abs(z)<12)continue;box(.45,2,.45,trunk,x,1,z);let crown=new THREE.Mesh(new THREE.SphereGeometry(1.7,10,8),leaf);crown.position.set(x,3,z);crown.castShadow=true;scene.add(crown)}
+// player
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.9,4,8),mat(0x2456c5));body.position.y=1.15;body.castShadow=true;player.add(body);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.38,12,10),mat(0xe2b18b));head.position.y=2.05;player.add(head);
+const limbs=[];
+for(let s of [-1,1]){
+ let l=new THREE.Mesh(new THREE.BoxGeometry(.25,.78,.3),mat(0x222b3a));l.position.set(s*.2,.4,0);player.add(l);limbs.push(l);
+ let arm=new THREE.Mesh(new THREE.CapsuleGeometry(.14,.62,4,8),mat(0xe2b18b));arm.position.set(s*.62,1.25,0);arm.rotation.z=s*.12;player.add(arm);limbs.push(arm);
+}
+player.position.set(0,0,7);
+// car
+const car=new THREE.Group();scene.add(car);car.position.set(4,0,4);
+const red=mat(0x176bd1,.28),black=mat(0x15191e),wheelmat=mat(0x101010);
+// Car body is assembled below inside the car group.
+function carPart(w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;car.add(o);return o}
+carPart(2.15,.58,4.25,red,0,.72,0);carPart(1.72,.68,2.15,glass,0,1.32,-.15);carPart(2.25,.12,.45,black,0,.48,-1.85);carPart(2.3,.12,.5,black,0,.48,1.8);carPart(1.9,.12,.18,mat(0xd8e7f0,.25),0,1.12,2.12);
+for(let x of [-1,1])for(let z of [-1.25,1.25]){let wh=new THREE.Mesh(new THREE.CylinderGeometry(.38,.38,.22,16),wheelmat);wh.rotation.z=Math.PI/2;wh.position.set(x,.4,z);car.add(wh)}
+// checkpoint
+const ring=new THREE.Mesh(new THREE.TorusGeometry(2,.18,8,32),mat(0xffd92e));ring.rotation.x=Math.PI/2;ring.position.set(-22,.25,-28);scene.add(ring);
+let keys={},inCar=false,run=false,done=false,carSpeed=0;
+let cameraYaw=0,cameraPitch=0.18,dragging=false,lastTouchX=0,lastTouchY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{dragging=true;lastTouchX=e.clientX;lastTouchY=e.clientY});
+renderer.domElement.addEventListener('pointermove',e=>{if(!dragging)return;let dx=e.clientX-lastTouchX,dy=e.clientY-lastTouchY;lastTouchX=e.clientX;lastTouchY=e.clientY;cameraYaw-=dx*.008;cameraPitch=Math.max(-.15,Math.min(.75,cameraPitch+dy*.004))});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>renderer.domElement.addEventListener(ev,()=>dragging=false));
+document.getElementById('fullscreen').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();else await document.exitFullscreen();}catch(e){}};
+document.getElementById('rotate').onclick=async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen();if(screen.orientation&&screen.orientation.lock)await screen.orientation.lock('landscape');}catch(e){document.getElementById('hint').textContent='फोन की Auto-rotate सेटिंग चालू करके फोन आड़ा करें।'}};
+function resizeGame(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(1)}
+
+const setKey=(k,v)=>keys[k]=v;
+document.querySelectorAll('[data-key]').forEach(b=>{let k=b.dataset.key;b.addEventListener('pointerdown',e=>{e.preventDefault();setKey(k,true)});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>setKey(k,false)))});
+document.getElementById('run').addEventListener('pointerdown',()=>run=true);['pointerup','pointercancel','pointerleave'].forEach(ev=>document.getElementById('run').addEventListener(ev,()=>run=false));
+addEventListener('keydown',e=>{if(e.key==='ArrowUp'||e.key==='w')keys.forward=true;if(e.key==='ArrowDown'||e.key==='s')keys.back=true;if(e.key==='ArrowLeft'||e.key==='a')keys.left=true;if(e.key==='ArrowRight'||e.key==='d')keys.right=true;if(e.key==='Shift')run=true;if(e.key==='e')action()});
+addEventListener('keyup',e=>{if(e.key==='ArrowUp'||e.key==='w')keys.forward=false;if(e.key==='ArrowDown'||e.key==='s')keys.back=false;if(e.key==='ArrowLeft'||e.key==='a')keys.left=false;if(e.key==='ArrowRight'||e.key==='d')keys.right=false;if(e.key==='Shift')run=false});
+function action(){if(player.position.distanceTo(car.position)<4.5||inCar){inCar=!inCar;document.getElementById('mode').textContent=inCar?'🚗 कार':'🚶 पैदल';document.getElementById('hint').textContent=inCar?'कार चलाओ · ACTION दबाकर उतरें':'पैदल चलो · कार के पास ACTION दबाओ'}}
+document.getElementById('action').onclick=action;
+let last=performance.now();
+function animate(t){requestAnimationFrame(animate);let dt=Math.min((t-last)/1000,.04);last=t;
+ const turn=(keys.left?1:0)-(keys.right?1:0),move=(keys.forward?1:0)-(keys.back?1:0);
+ traffic.forEach(v=>{if(v.axis==='x'){v.g.position.x+=v.speed*dt;if(v.g.position.x>105)v.g.position.x=-105}else{v.g.position.z+=v.speed*dt;if(v.g.position.z>105)v.g.position.z=-105}}); crowd.forEach(c=>{c.person.position.x+=Math.sin(c.phase+t*.00025)*c.speed*dt*.35;c.person.position.z+=Math.cos(c.phase+t*.00025)*c.speed*dt*.35});
+ if(inCar){car.rotation.y+=turn*dt*1.7;carSpeed+=(move*16*dt);carSpeed*=.985;carSpeed=Math.max(-8,Math.min(20,carSpeed));car.position.x+=Math.sin(car.rotation.y)*carSpeed*dt;car.position.z+=Math.cos(car.rotation.y)*carSpeed*dt;player.position.copy(car.position)}
+ else{player.rotation.y+=turn*dt*2.5;let speed=run?9:4.5;player.position.x+=Math.sin(player.rotation.y)*move*speed*dt;player.position.z+=Math.cos(player.rotation.y)*move*speed*dt;limbs.forEach((l,i)=>l.rotation.x=Math.sin(t*.012+i*Math.PI)*Math.abs(move)*.65)}
+ player.position.x=Math.max(-103,Math.min(103,player.position.x));player.position.z=Math.max(-103,Math.min(103,player.position.z));
+ if(player.position.distanceTo(ring.position)<2.5&&!done){done=true;document.getElementById('mission').textContent='मिशन पूरा! ⭐ शहर घूमो';ring.material=mat(0x42e68b)}
+ const target=inCar?car.position:player.position;let yaw=player.rotation.y+cameraYaw;let distance=inCar?10:8;
+ let behind=new THREE.Vector3(Math.sin(yaw)*distance,3.5+cameraPitch*4,Math.cos(yaw)*distance);
+ camera.position.lerp(new THREE.Vector3(target.x-behind.x,target.y+behind.y,target.z-behind.z),.12);
+ camera.lookAt(target.x,target.y+(inCar?1.1:1.35),target.z);
+ renderer.render(scene,camera)}
+requestAnimationFrame(animate);document.getElementById('loading').style.display='none';
+addEventListener('resize',resizeGame);
+screen.orientation?.addEventListener?.('change',resizeGame);
+window.addEventListener('error',e=>{const l=document.getElementById('loading');if(l){l.style.display='grid';l.innerHTML='गेम लोड नहीं हो पाया।<br><small>Chrome में इंटरनेट चालू करके दोबारा खोलें।</small>'}});
+window.addEventListener('unhandledrejection',()=>{const l=document.getElementById('loading');if(l){l.style.display='grid';l.innerHTML='3D इंजन लोड नहीं हुआ।<br><small>इंटरनेट कनेक्शन जाँचकर दोबारा खोलें।</small>'}});
+</script>
+</body></html>
